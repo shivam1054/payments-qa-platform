@@ -1,0 +1,36 @@
+name: ci
+on:
+  pull_request:
+  push: { branches: [main] }
+  schedule: [{ cron: "17 19 * * *" }]
+permissions: { contents: read }
+jobs:
+  mr:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: scripts/qa.sh lint && uv run python scripts/coverage_matrix.py --check
+      - run: uv run pytest tests -n auto -q --junitxml=reports/mr.xml
+      - run: uv run python scripts/check_junit.py reports/mr.xml --min-run 190 --max-skips 0
+      - run: uv run python scripts/evidence.py reports/mr.xml --release "${{ github.sha }}"
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mr-report, path: reports/ }
+  nightly:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: scripts/qa.sh deep
+      - run: uv run python scripts/mutants.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: nightly-report, path: reports/ }

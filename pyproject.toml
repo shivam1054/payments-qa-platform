@@ -1,0 +1,67 @@
+[project]
+name = "payments-qa-platform"
+version = "0.1.0"
+description = "QA platform for a payment system: reference system under test plus every test layer, built around zero money loss."
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "httpx>=0.27",
+  "jsonschema>=4.23",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-xdist>=3.6",
+  "pytest-randomly>=3.15",
+  "pytest-timeout>=2.3",
+  "hypothesis>=6.115",
+  "schemathesis>=3.36",
+  "ruff>=0.8",
+  "mypy>=1.13",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/paysys", "src/qa"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --timeout=300"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
+markers = [
+  "unit: pure functions, no I/O",
+  "component: one service with controllable fakes",
+  "integration: real persistence, outbox, broker, crash/restart, races",
+  "contract: API and event contracts, schema fuzzing",
+  "property: Hypothesis property-based and stateful tests",
+  "simulation: deterministic simulation with fault injection",
+  "e2e: business journeys through the public API",
+  "security: auth, isolation, signatures, input abuse",
+  "performance: concurrency correctness and throughput floor",
+  "guard: checks on the test suite itself",
+  "slow: long-running (nightly depth)",
+  "p0: money, compliance or security risk",
+  "p1: important behaviour",
+  "p2: edge cases",
+  "invariant(*ids): money invariants this test verifies, e.g. invariant('INV-04')",
+  "failure_mode(*ids): failure modes this test injects, e.g. failure_mode('FM-10')",
+  "jira(*keys): Jira issues this test verifies",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "PT"]
+ignore = ["E501", "E731", "PT006", "PT007", "PT018", "PT017"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/paysys"]
+ignore_missing_imports = true
+check_untyped_defs = true

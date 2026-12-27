@@ -1,0 +1,62 @@
+# Gates (docs/strategy.md, "Gates"). Scheduled pipelines set QA_SCHEDULE=nightly.
+stages: [static, test, deep, report]
+
+default:
+  image: ghcr.io/astral-sh/uv:python3.12-bookworm
+  before_script: [uv sync --frozen]
+  interruptible: true
+
+variables:
+  UV_CACHE_DIR: .uv-cache
+
+.cache: &cache
+  cache: { key: { files: [uv.lock] }, paths: [.uv-cache] }
+
+.mr: &mr
+  rules:
+    - if: $QA_SCHEDULE
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+.evidence: &evidence
+  after_script:
+    - uv run python scripts/evidence.py reports/${REPORT}.xml --release "${CI_MERGE_REQUEST_IID:-$CI_COMMIT_SHORT_SHA}" || true
+  artifacts:
+    when: always
+    expire_in: 400 days # longer than an audit window
+    reports: { junit: "reports/*.xml" }
+    paths: [reports/]
+
+static:
+  stage: static
+  <<: [*cache, *mr]
+  script:
+    - uv run ruff check . && uv run ruff format --check . && uv run mypy
+    - uv run python scripts/coverage_matrix.py --check
+
+test:
+  stage: test
+  needs: [static]
+  timeout: 20m
+  <<: [*cache, *mr, *evidence]
+  variables: { REPORT: mr }
+  script:
+    - uv run pytest tests -n auto -q --junitxml=reports/mr.xml
+    - uv run python scripts/check_junit.py reports/mr.xml --min-run 190 --max-skips 0
+
+simulation-nightly:
+  stage: deep
+  timeout: 3h
+  <<: [*cache, *evidence]
+  variables: { REPORT: sim-deep }
+  rules: [{ if: $QA_SCHEDULE == "nightly" }]
+  script: [scripts/qa.sh deep]
+
+mutants-nightly:
+  stage: deep
+  timeout: 2h
+  <<: *cache
+  rules: [{ if: $QA_SCHEDULE == "nightly" }, { if: $CI_COMMIT_TAG }]
+  script: [uv run python scripts/mutants.py | tee reports/mutants.txt]
+  artifacts: { when: always, expire_in: 400 days, paths: [reports/] }
